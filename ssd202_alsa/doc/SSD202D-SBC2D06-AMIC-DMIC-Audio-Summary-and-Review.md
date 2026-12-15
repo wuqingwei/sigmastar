@@ -211,6 +211,20 @@ linux-chenxing 仓库与原理图核对（用户 2026-12-15 提供 https://githu
 - 播放电路：AUD_LINEOUT_L0/R0 经 0R + 4.7uF 直达 3.5mm 耳机座 J8（PJ-326-3P），原理图上无功放芯片、无喇叭接口。DTS 里的 `amp-gpio` PAD_GPIO12 和 AMP_CTL 在这份原理图上找不到对应功放，GPIO12 只是扩展排针引脚。板上播放若将来要测，对象是耳机/Lineout，不是功放喇叭；AMP_CTL On,On 更可能是驱动默认行为，与实际电路无关。
 - 实物照片确认（用户 2026-12-15）：DMIC 为外接小板模块（丝印 3V3/GND/CLK/DAT/L/R，单颗 WMM7040DTHN0），飞线接到紫色板扩展排针；AMIC 为外接驻极体咪头，飞线接到板边 AUD_MIC 焊盘。两路都是长飞线，DMIC_CLK 推算 4MHz 在长线上跑，信号完整性和串扰需留意，测时钟波形时在模块端量，不要只在板端量；AMIC 差分对未双绞，底噪测试时注意环境干扰。
 
+### 3.6 内核启动打印分析（2026-12-15，用户板上日志）
+
+| 打印 | 含义 | 影响 |
+| --- | --- | --- |
+| `sstar_minor_dummy_codec_probe success` | dummy codec 探活成功 | 正常 |
+| `HalAudApiDtsInit, Failed to gpio_request amp-gpio chn1` | `amp-gpio = <PAD_GPIO12 1 PAD_UNKNOWN 1>` 第二路是 PAD_UNKNOWN，申请 GPIO 必然失败；chn0 的 GPIO12 未报错 | 无影响，板上本无功放。定版时可删掉第二路消除报错，改 DTS 前需用户确认 |
+| `HalAudAtopSetAdcMux eAdcPath = 2 / 3, error` | ADC 通路 2、3 配置失败（当前只用 AMIC 一路，疑为未配置的 LineIn/第二路 ADC） | 不影响已验证的 AMIC/DMIC 录音；eAdcPath 枚举含义未查驱动源码，属推断 |
+| `Property 'sstar,headset-codec' missing/invalid` | DTS 未配耳机检测 codec | 无影响，板上无耳机插入检测需求 |
+| `no dapm match for AUDIO_IN --> ADC/ECHO --> AI_MCH_4567_SEL` | 驱动通用路由表里 ADC/ECHO 到 4567 选择器的路由不存在，与 tinymix 实测一致：AI_MCH_4567_SEL 只有 DMIC/I2S_RX，无 ADC | 无影响，且反证 chn4~7 不能接 AMIC，8ch 时 AMIC 只能在 chn0~3 |
+| `EMAC Link Down` | 网口无链路 | 与音频无关 |
+| `[sstar_pcm_probe] irq id is 49` | PCM 中断号 | 正常 |
+
+结论：以上打印不影响当前 AMIC/DMIC 录音（8k~48k 已实测），均为未用功能或通用路由表的预期报错。
+
 ---
 
 ## 4. 测试命令与已验证结论
