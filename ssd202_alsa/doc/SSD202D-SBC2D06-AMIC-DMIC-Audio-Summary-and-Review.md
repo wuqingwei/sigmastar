@@ -11,8 +11,8 @@
 | SDK | V055（Comake 称 TAKOYAKI_DLS00V055，未在会话中由用户确认全称） |
 | 音频路径 | Kernel ALSA，`tinymix` / `tinycap`（板上 `tinyplay` 播放暂不测） |
 | DMIC 器件 | WMM7040DTHN0（Will Semiconductor，datasheet V1.3，用户 2026-12-14 提供） |
-| 已实测 | AMIC 差分 2ch@8k 录音、DMIC 单颗（D0）2ch@8k 录音；录制的 wav 在电脑上播放正常 |
-| 未实测 | 板上播放（DAC / Lineout / 耳机座 / `tinyplay`，暂不测；板上无功放）、16k/32k/48k、AMIC+DMIC 8ch 同时采集、STR、频繁切换、长跑、增益/HPF 定版 |
+| 已实测 | AMIC 差分、DMIC 单颗（D0）各 2ch @ 8k/16k/32k/48k 录音 5s（2026-12-15 补测 16k/32k/48k，文件正常）；录制的 wav 在电脑上播放正常 |
+| 未实测 | 板上播放（DAC / Lineout / 耳机座 / `tinyplay`，暂不测；板上无功放）、AMIC+DMIC 8ch 同时采集、STR、频繁切换、长跑、增益/HPF 定版、DMIC_CLK 示波器实测 |
 
 > 说明：本文按「用户已确认 / 已实测」和「Comake 推断 / 待验证」严格分开。Comake 在第 11 轮给出的总结文档整体可用，但其中几处把推断写成了实测结论，本文在第 5 章逐条标出，不要直接把未验证项当结论对外发。
 
@@ -247,7 +247,7 @@ tinycap rec1.wav -D 0 -d 0 -c 2 -r 8000 -b 16 -p 1024 -n 4 -t 10
 | # | 问题 | 证据 | 风险 / 建议 |
 | --- | --- | --- | --- |
 | 1 | DMIC 时钟实际值未实测（型号已确认） | 器件 WMM7040DTHN0，datasheet 时钟上限 4.8MHz、供电 1.6~3.6V；4M/4.8M 是 Comake 按档位表推的，无示波器读数 | 3.3V 供电和 4MHz 均在规格内，不超规格；48k 的 4.8MHz 正好顶格。仍需量 DMIC_CLK 实际频率和占空比（规格 40%~60%），确认档位真生效 |
-| 2 | 只验证了 8k | 用户实测命令均为 `-r 8000` | 16k/32k/48k 的 bck 档位、时长准确性、底噪均未证。每个采样率录 5s 核对时长和波形 |
+| 2 | 采样率已补测 16k/32k/48k | 2026-12-15 AMIC/DMIC 各录 5s，文件正常。DMIC 48k 初用 `-p 1024` 报错 `period 1024 not divisible by rate 48`、hw_params -22、文件只有 44 字节；改 `-p 960` 后正常 | 驱动要求 period 能被 rate/1000 整除：48k 时 period 用 480/960/1440 等 48 的倍数，16k/32k 用 1024 可整除。设备树不用改，bck 四档已配、驱动按采样率选档。波形/底噪定量与 DMIC_CLK 示波器读数仍待测 |
 | 3 | AMIC「差分」只证了硬件接法 | sound 节点里看不到差分/单端开关；无静音底噪、无 MIC 偏置电压读数 | 不能证明驱动按差分处理、共模抑制生效。录静音看底噪，量 MICIN 静态偏置，再判断 |
 | 4 | AMP_CTL 常 On, On 原因未定，板上播放未测 | 用户 A3 读到 On, On，A8 功放暂不测；2026-12-14 更正：播放是录音 wav 在电脑上放，板上 DAC/Lineout/功放/tinyplay 均未验证 | Comake 把播放写成已验证是误读，本文已更正。`keep_dac_power_on=<1>` 本身就可能让功放使能保持，patch 202086 是否适用于 V055 未证。播放暂不测则此项可挂起；将来测播放时再读 AMP_CTL 并量 PAD_GPIO12 |
 | 5 | A1~A8 问题清单不在会话内 | 第 10 轮只有答案，没有问题 | A7 等条目的解读是 Comake 猜的。整理定版文档前，请把 A 组原问题补上 |
@@ -281,7 +281,7 @@ tinycap rec1.wav -D 0 -d 0 -c 2 -r 8000 -b 16 -p 1024 -n 4 -t 10
 ## 6. 待验证清单（按优先级）
 
 1. [ ] 量 DMIC_CLK 实际频率和占空比（16k 录音时）；器件 WMM7040DTHN0 上限 4.8MHz、供电 1.6~3.6V，3.3V 和推算的 4MHz 在规格内，48k 推算 4.8MHz 顶格
-2. [ ] 16k/32k/48k 各录 5s，核对时长、波形、底噪（AMIC 和 DMIC 分别测）
+2. [x] 16k/32k/48k 各录 5s（AMIC 和 DMIC 分别测，2026-12-15 文件正常；DMIC 48k 须 `-p 960`，period 须被 rate/1000 整除）；波形、底噪定量待分析
 3. [x] `tinymix contents` 全文已贴并核对（2026-12-14，见 3.3）；attach AMIC/DMIC 后复读增益控件不变，映射问题转为 DTS 与 mixer 是否两套。剩余：`set 7 0` 后读一次 contents 确认 AMP_CTL 在 detach 时的状态
 4. [ ] 板上播放暂不测（已更正：电脑播放录音 wav 正常）；将来测播放时再查 AMP_CTL / PAD_GPIO12 / DAC 路径
 5. [ ] AMIC 静音底噪 + MICIN 偏置电压，确认差分是否被软件按差分处理
